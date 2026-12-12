@@ -53,15 +53,6 @@
   main { overflow-x: clip; }
   .wrap { max-width: 1180px; margin: 0 auto; padding: 0 var(--pad); }
 
-  /* Entrance: the orange ball from the front page shrinks away */
-  .tipoff {
-    position: fixed; inset: 0; z-index: 100; pointer-events: none;
-    background: radial-gradient(circle at 50% 45%, #ff9a4d, #ff671f 55%, #b8410f);
-    clip-path: circle(150% at 50% 45%);
-    animation: tipoff .9s .15s cubic-bezier(.7,0,.2,1) forwards;
-  }
-  @keyframes tipoff { to { clip-path: circle(0% at 50% 45%); } }
-
   /* ---------- Nav ---------- */
   .nav {
     position: sticky; top: 0; z-index: 50;
@@ -754,7 +745,6 @@
 </style>
 </head>
 <body>
-<div class="tipoff" aria-hidden="true"></div>
 
 <header class="nav">
   <div class="wrap">
