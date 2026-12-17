@@ -1704,6 +1704,10 @@
       if (b.air) { b.trail.push(b.x, b.y); if (b.trail.length > 24) b.trail.splice(0, 2); }
       // floor: one soft thud, then it rolls to a stop
       if (b.y + b.r > floorY) { b.air = false; b.y = floorY - b.r; b.vy = Math.abs(b.vy) > 3 ? -b.vy * .32 : 0; b.vx *= .93; if (Math.abs(b.vx) < .05) b.vx = 0; }
+      // balls left lying under the basket slowly roll back across to the other side of the court
+      const grounded = !b.air && b.y + b.r >= floorY - 1;
+      if (grounded && b.x > W * .7 && !b.roll) { b.roll = true; b.stopX = W * (.1 + Math.random() * .4); }   // each one stops at its own spot so they don't bunch up
+      if (b.roll) { if (!grounded) b.roll = false; else if (b.x < b.stopX) b.roll = false; else if (b.vx > -.9) b.vx -= .06; }
       if (b.x - b.r < 0) { b.x = b.r; b.vx = Math.abs(b.vx) * .5; }
       if (b.x + b.r > W) { b.x = W - b.r; b.vx = -Math.abs(b.vx) * .5; }
       // backboard face
