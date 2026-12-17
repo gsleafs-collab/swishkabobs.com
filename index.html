@@ -1587,7 +1587,7 @@
   const cv = $('balls'), ctx = cv.getContext('2d'), hero = cv.parentElement;
   let W = 0, H = 0, floorY = 0, balls = [], running = false, dpr = 1, R = 24, score = 0, netKick = 0;
   const hoop = { bx: 0, top: 0, bot: 0, rimY: 0, front: 0, back: 0 };
-  let held = null, threeX = 0; const trail = [];
+  let held = null, threeX = 0, rollGroup = null; const trail = [];
   let G = .42, VMAX = 30;
   function size() {
     const r = cv.getBoundingClientRect();
@@ -1707,8 +1707,8 @@
       if (b.y + b.r > floorY) { b.air = false; b.y = floorY - b.r; b.vy = Math.abs(b.vy) > 3 ? -b.vy * .32 : 0; b.vx *= .93; if (Math.abs(b.vx) < .05) b.vx = 0; }
       // balls left lying under the basket slowly roll back across to the other side of the court
       const grounded = !b.air && b.y + b.r >= floorY - 1;
-      if (grounded && !b.roll && Math.abs(b.vx) < .05) b.rest = (b.rest || 0) + 1; else if (!b.roll) b.rest = 0;
-      if (b.roll) { if (!grounded) b.roll = false; else if ((b.stopX - b.x) * b.dir <= 0) { b.roll = false; b.rest = 0; b.vx *= .3; } else if (b.vx * b.dir < .9) b.vx += .06 * b.dir; }
+      if (grounded && !rollGroup && Math.abs(b.vx) < .05) b.rest = (b.rest || 0) + 1; else b.rest = 0;
+      if (b.air || Math.abs(b.vx) > 1.2) b.parked = false;                 // knocked around again, so it can roll out again later
       if (b.x - b.r < 0) { b.x = b.r; b.vx = Math.abs(b.vx) * .5; }
       if (b.x + b.r > W) { b.x = W - b.r; b.vx = -Math.abs(b.vx) * .5; }
       // backboard face
@@ -1721,17 +1721,21 @@
     }
     // After a couple of seconds sitting inside the arc, balls roll out to just past the three point line,
     // lined up with the same spacing they started with
-    // whenever another ball has sat inside the arc long enough, re-plan the whole group (ones already rolling too) so nobody crosses paths
-    if (balls.some((b) => b !== held && !b.roll && b.rest > 150 && b.x > threeX + R)) {
-      const waiting = balls.filter((b) => b !== held && (b.roll || (b.rest > 150 && b.x > threeX + R)));
-      // spots on the same grid the balls start on; take the free ones nearest the line, outside it first
-      const gap = W * .6 / (balls.length - 1), grid = [];
-      for (let x = W * .08; x < W - R; x += gap) grid.push(x);
-      const others = balls.filter((b) => b !== held && !waiting.includes(b)).map((b) => b.roll ? b.stopX : b.x);
-      const open = grid.filter((x) => !others.some((o) => Math.abs(o - x) < gap * .5));
-      const out = open.filter((x) => x <= threeX + R * .5).reverse(), inside = open.filter((x) => x > threeX + R * .5);
-      const picks = [...out, ...inside].slice(0, waiting.length).sort((a, b) => a - b);
-      waiting.sort((a, b) => a.x - b.x).forEach((b, i) => { const x = picks[i]; if (x === undefined || Math.abs(x - b.x) < 5) { b.rest = 0; return; } b.roll = true; b.stopX = x; b.dir = Math.sign(x - b.x); });
+    // Once every ball inside the arc has sat still for a couple of seconds, they all roll out together at one speed,
+    // so the gaps they landed with stay exactly the same, until the one nearest the line reaches the three point line
+    if (rollGroup) {
+      const g = rollGroup, left = g.lead.x - g.target;
+      if (held || balls.some((b) => b.air) || left <= 0) { g.balls.forEach((b) => { b.vx *= .3; b.rest = 0; b.parked = left <= 0; }); rollGroup = null; }
+      else { g.v = Math.min(.9, g.v + .02, .15 + left * .03); g.balls.forEach((b) => { b.vx = -g.v; }); }
+    } else {
+      const inside = balls.filter((b) => b.x > threeX + R && !b.parked);   // parked: already rolled out, stays put until someone picks it up
+      if (inside.length && !held && !balls.some((b) => b.air) && inside.every((b) => b.rest > 150)) {
+        const lead = inside.reduce((m, b) => (b.x < m.x ? b : m));
+        const block = balls.filter((b) => !inside.includes(b) && b.x < lead.x).reduce((m, b) => Math.max(m, b.x), -1e9);
+        const target = Math.max(threeX - R * .3, block + R * 2.3);
+        if (lead.x - target > 5) rollGroup = { balls: inside, lead, target, v: 0 };
+        else inside.forEach((b) => { b.rest = 0; });
+      }
     }
     for (let i = 0; i < balls.length; i++) for (let j = i + 1; j < balls.length; j++) {
       const a = balls[i], b = balls[j], dx = b.x - a.x, dy = b.y - a.y, d = Math.hypot(dx, dy), m = a.r + b.r;
@@ -1770,7 +1774,7 @@
     cv.addEventListener('touchstart', (e) => { const t = e.touches[0]; if (pick(at(t))) e.preventDefault(); }, { passive: false });
     cv.addEventListener('pointerdown', (e) => {
       const p = at(e), b = pick(p); if (!b) return;
-      held = b; b.vx = b.vy = 0; b.air = false; b.trail.length = 0; trail.length = 0; trail.push({ ...p, t: performance.now() });
+      held = b; b.parked = false; b.vx = b.vy = 0; b.air = false; b.trail.length = 0; trail.length = 0; trail.push({ ...p, t: performance.now() });
       cv.setPointerCapture(e.pointerId); cv.classList.add('hold');
     });
     cv.addEventListener('pointermove', (e) => {
