@@ -1587,7 +1587,7 @@
   const cv = $('balls'), ctx = cv.getContext('2d'), hero = cv.parentElement;
   let W = 0, H = 0, floorY = 0, balls = [], running = false, dpr = 1, R = 24, score = 0, netKick = 0;
   const hoop = { bx: 0, top: 0, bot: 0, rimY: 0, front: 0, back: 0 };
-  let held = null; const trail = [];
+  let held = null, threeX = 0; const trail = [];
   let G = .42, VMAX = 30;
   function size() {
     const r = cv.getBoundingClientRect();
@@ -1614,6 +1614,7 @@
     const d = (pts, close) => 'M' + pts.map((q) => q.join(' ')).join('L') + (close ? 'Z' : '');
     const arc = (cu, cv, r, a0, a1, n = 48) => { const o = []; for (let i = 0; i <= n; i++) { const a = a0 + (a1 - a0) * i / n; o.push(P(cu + r * Math.cos(a), cv + r * Math.sin(a))); } return o; };
     const box = (u0, u1, v0, v1) => [P(u0, v0), P(u1, v0), P(u1, v1), P(u0, v1)];
+    threeX = rimX - 23.75 * ppf;                                    // where the three point line crosses the balls' row
     const farY = +P(0, 32)[1], t3 = Math.asin(22 / 23.75);
     let planks = '';
     for (let v = -24; v < 25; v += 1.25) planks += d([P(0, v), P(94, v)]);
@@ -1706,8 +1707,8 @@
       if (b.y + b.r > floorY) { b.air = false; b.y = floorY - b.r; b.vy = Math.abs(b.vy) > 3 ? -b.vy * .32 : 0; b.vx *= .93; if (Math.abs(b.vx) < .05) b.vx = 0; }
       // balls left lying under the basket slowly roll back across to the other side of the court
       const grounded = !b.air && b.y + b.r >= floorY - 1;
-      if (grounded && b.x > W * .7 && !b.roll) { b.roll = true; b.stopX = W * (.1 + Math.random() * .4); }   // each one stops at its own spot so they don't bunch up
-      if (b.roll) { if (!grounded) b.roll = false; else if (b.x < b.stopX) b.roll = false; else if (b.vx > -.9) b.vx -= .06; }
+      if (grounded && !b.roll && Math.abs(b.vx) < .05) b.rest = (b.rest || 0) + 1; else if (!b.roll) b.rest = 0;
+      if (b.roll) { if (!grounded) b.roll = false; else if ((b.stopX - b.x) * b.dir <= 0) { b.roll = false; b.rest = 0; b.vx *= .3; } else if (b.vx * b.dir < .9) b.vx += .06 * b.dir; }
       if (b.x - b.r < 0) { b.x = b.r; b.vx = Math.abs(b.vx) * .5; }
       if (b.x + b.r > W) { b.x = W - b.r; b.vx = -Math.abs(b.vx) * .5; }
       // backboard face
@@ -1717,6 +1718,20 @@
       if (b.vy > 0 && py <= h.rimY && b.y > h.rimY && b.x > h.front + 2 && b.x < h.back - 2 && !b.scored) { b.scored = true; b.vx *= .35; bucket(b); }
       if (b.y < h.rimY - b.r * 2 || b.y > h.rimY + R * 4) b.scored = false;
       const sp = Math.hypot(b.vx, b.vy); if (sp > VMAX) { b.vx *= VMAX / sp; b.vy *= VMAX / sp; }
+    }
+    // After a couple of seconds sitting inside the arc, balls roll out to just past the three point line,
+    // lined up with the same spacing they started with
+    // whenever another ball has sat inside the arc long enough, re-plan the whole group (ones already rolling too) so nobody crosses paths
+    if (balls.some((b) => b !== held && !b.roll && b.rest > 150 && b.x > threeX + R)) {
+      const waiting = balls.filter((b) => b !== held && (b.roll || (b.rest > 150 && b.x > threeX + R)));
+      // spots on the same grid the balls start on; take the free ones nearest the line, outside it first
+      const gap = W * .6 / (balls.length - 1), grid = [];
+      for (let x = W * .08; x < W - R; x += gap) grid.push(x);
+      const others = balls.filter((b) => b !== held && !waiting.includes(b)).map((b) => b.roll ? b.stopX : b.x);
+      const open = grid.filter((x) => !others.some((o) => Math.abs(o - x) < gap * .5));
+      const out = open.filter((x) => x <= threeX + R * .5).reverse(), inside = open.filter((x) => x > threeX + R * .5);
+      const picks = [...out, ...inside].slice(0, waiting.length).sort((a, b) => a - b);
+      waiting.sort((a, b) => a.x - b.x).forEach((b, i) => { const x = picks[i]; if (x === undefined || Math.abs(x - b.x) < 5) { b.rest = 0; return; } b.roll = true; b.stopX = x; b.dir = Math.sign(x - b.x); });
     }
     for (let i = 0; i < balls.length; i++) for (let j = i + 1; j < balls.length; j++) {
       const a = balls[i], b = balls[j], dx = b.x - a.x, dy = b.y - a.y, d = Math.hypot(dx, dy), m = a.r + b.r;
